@@ -1,0 +1,2575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05040a">
+<title>粒子玫瑰 3D · A Rose in Three Dimensions</title>
+<link rel="icon" href="rose.ico" type="image/x-icon">
+<style>
+  :root {
+    --ink: #f8e8ee;
+    --muted: #c69aa9;
+    --rose: #ff7c9f;
+    --line: rgba(255, 184, 205, .22);
+    --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "Noto Serif SC", serif;
+    --latin: "Cormorant Garamond", "Georgia", "Times New Roman", serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    overflow: hidden;
+    background: #05040a;
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+  }
+
+  .stage {
+    position: fixed;
+    inset: 0;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  #scene,
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #scene { z-index: 0; }
+
+  #overlay {
+    z-index: 1;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  body.dragging #overlay { cursor: grabbing; }
+
+  .vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 46%, rgba(5, 4, 10, 0) 38%, rgba(5, 4, 10, .34) 76%, rgba(3, 2, 7, .72) 100%),
+      linear-gradient(180deg, rgba(5, 4, 10, .22), rgba(5, 4, 10, 0) 22%, rgba(5, 4, 10, 0) 76%, rgba(5, 4, 10, .42));
+  }
+
+  .grain {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    opacity: .045;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+  }
+
+  .masthead {
+    position: absolute;
+    z-index: 4;
+    top: clamp(24px, 4.2vw, 52px);
+    left: clamp(22px, 4.8vw, 68px);
+    pointer-events: none;
+    opacity: 0;
+    animation: rise-in 1.5s cubic-bezier(.18, .78, .25, 1) .25s forwards;
+  }
+
+  .eyebrow {
+    margin: 0 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-family: var(--latin);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .36em;
+    line-height: 1;
+    color: #e7a4b9;
+    text-transform: uppercase;
+  }
+
+  .eyebrow::before {
+    content: "";
+    display: inline-block;
+    width: 27px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 154, 184, .9));
+  }
+
+  .title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(10px, 1.1vw, 16px);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: clamp(38px, 4.9vw, 66px);
+    line-height: 1;
+    letter-spacing: .065em;
+    color: #ffe7ee;
+    background: linear-gradient(105deg, #fff5f7 6%, #ffd7e1 36%, #ffa2bc 64%, #e95582 96%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 24px rgba(255, 73, 121, .23));
+  }
+
+  .badge {
+    display: inline-block;
+    margin-top: clamp(4px, .6vw, 10px);
+    padding: 5px 9px 4px;
+    border: 1px solid rgba(255, 185, 206, .38);
+    border-radius: 999px;
+    font-family: var(--latin);
+    font-size: clamp(9px, .84vw, 12px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .16em;
+    color: #ffd4df;
+    background: rgba(136, 36, 67, .27);
+    box-shadow: 0 0 22px rgba(255, 91, 136, .16) inset;
+    text-shadow: 0 0 14px rgba(255, 130, 165, .35);
+  }
+
+  .subtitle {
+    margin: 15px 0 0 2px;
+    font-family: var(--latin);
+    font-size: clamp(12px, 1.15vw, 15px);
+    font-style: italic;
+    letter-spacing: .09em;
+    color: rgba(236, 184, 199, .72);
+  }
+
+  .hint {
+    position: absolute;
+    left: clamp(22px, 4.8vw, 68px);
+    bottom: clamp(24px, 4.1vw, 44px);
+    z-index: 4;
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.8;
+    letter-spacing: .13em;
+    color: rgba(217, 170, 184, .63);
+    pointer-events: none;
+    opacity: 0;
+    animation: rise-in 1.6s ease 1.6s forwards;
+  }
+
+  .hint b {
+    font-weight: 500;
+    color: rgba(255, 200, 216, .86);
+  }
+
+  .hint .sep {
+    display: inline-block;
+    width: 22px;
+    margin: 0 8px;
+    vertical-align: middle;
+    border-top: 1px solid rgba(255, 155, 185, .34);
+  }
+
+  .controls {
+    position: absolute;
+    right: clamp(18px, 3.2vw, 46px);
+    bottom: clamp(18px, 3vw, 32px);
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    max-width: calc(100vw - 36px);
+    opacity: 0;
+    animation: rise-in 1.4s ease 2.1s forwards;
+  }
+
+  .controls button {
+    appearance: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(25, 8, 18, .46);
+    color: rgba(255, 226, 235, .86);
+    font: 500 12px/1 var(--sans);
+    letter-spacing: .12em;
+    padding: 10px 16px;
+    cursor: pointer;
+    backdrop-filter: blur(14px) saturate(120%);
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+    transition: border-color .25s ease, background .25s ease, color .25s ease, transform .25s ease;
+  }
+
+  .controls button:hover {
+    color: #fff;
+    border-color: rgba(255, 171, 198, .62);
+    background: rgba(119, 32, 58, .35);
+    transform: translateY(-1px);
+  }
+
+  .controls button:active { transform: translateY(0); }
+
+  .controls button[aria-pressed="true"] {
+    color: #fff;
+    border-color: rgba(255, 171, 198, .6);
+    background: rgba(128, 35, 63, .42);
+  }
+
+  .controls button:focus-visible {
+    outline: 2px solid rgba(255, 163, 191, .9);
+    outline-offset: 3px;
+  }
+
+  .webgl-error {
+    position: absolute;
+    z-index: 9;
+    top: 50%;
+    left: 50%;
+    width: min(420px, calc(100vw - 48px));
+    transform: translate(-50%, -50%);
+    padding: 24px 26px 22px;
+    border: 1px solid rgba(255, 171, 198, .35);
+    border-radius: 18px;
+    background: rgba(21, 7, 16, .88);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .55);
+    text-align: center;
+    line-height: 1.7;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .webgl-error[hidden] { display: none; }
+
+  .webgl-error h2 {
+    margin: 0 0 10px;
+    font-family: var(--display);
+    font-size: 24px;
+    font-weight: 400;
+    color: #ffdbe4;
+  }
+
+  .webgl-error p {
+    margin: 0 0 14px;
+    color: rgba(238, 194, 207, .76);
+    font-size: 13px;
+  }
+
+  .webgl-error small {
+    display: block;
+    margin: 0 0 16px;
+    color: rgba(203, 147, 164, .62);
+    font-size: 11px;
+    word-break: break-word;
+  }
+
+  .webgl-error a {
+    display: inline-block;
+    padding: 9px 16px;
+    border: 1px solid rgba(255, 171, 198, .5);
+    border-radius: 999px;
+    color: #ffe7ee;
+    font-size: 12px;
+    letter-spacing: .1em;
+    text-decoration: none;
+  }
+
+  .webgl-error a:hover { background: rgba(143, 36, 68, .34); }
+
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 760px) {
+    .eyebrow { font-size: 9px; letter-spacing: .27em; margin-bottom: 9px; }
+    .subtitle { margin-top: 10px; }
+    .hint { display: none; }
+    .controls {
+      left: 50%;
+      right: auto;
+      bottom: 18px;
+      transform: translateX(-50%);
+      justify-content: center;
+      width: max-content;
+      max-width: calc(100vw - 22px);
+      animation-name: rise-in-mobile;
+    }
+    @keyframes rise-in-mobile {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .controls button { padding: 9px 12px; font-size: 11px; }
+    .badge { margin-top: 4px; }
+  }
+
+  @media (max-height: 560px) and (min-width: 761px) {
+    .masthead { top: 20px; }
+    .subtitle { display: none; }
+    .hint { display: none; }
+    .controls { bottom: 16px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .masthead, .hint, .controls { animation-duration: .01s; animation-delay: 0s; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="scene" role="img" aria-label="可以旋转欣赏的立体粒子玫瑰"></canvas>
+  <canvas id="overlay" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="masthead">
+    <p class="eyebrow">Love, in three dimensions</p>
+    <div class="title-row">
+      <h1>粒子玫瑰</h1>
+      <span class="badge">3D</span>
+    </div>
+    <p class="subtitle">A rose, rendered in light.</p>
+  </header>
+
+  <p class="hint">
+    <b>拖动</b> · 旋转欣赏 <span class="sep"></span> <b>滚轮</b> · 拉近细看 <span class="sep"></span> <b>点击</b> · 花瓣雨
+  </p>
+
+  <nav class="controls" aria-label="画面控制">
+    <button id="autoBtn" type="button" title="开关自动旋转（快捷键 A）" aria-pressed="true">自转</button>
+    <button id="replayBtn" type="button" title="重新播放绽放（快捷键 R）">重播</button>
+    <button id="pauseBtn" type="button" title="暂停或继续（空格键）" aria-pressed="false">暂停</button>
+    <button id="saveBtn" type="button" title="保存当前画面为 PNG（快捷键 S）">存图</button>
+    <button id="fullBtn" type="button" title="进入或退出全屏（快捷键 F）">全屏</button>
+  </nav>
+
+  <div id="webglError" class="webgl-error" hidden>
+    <h2>这台浏览器暂时无法显示 3D 玫瑰</h2>
+    <p>这个版本需要 WebGL2。请使用最新版 Chrome、Edge 或 Firefox 打开。</p>
+    <small id="webglErrorDetail"></small>
+    <a href="粒子玫瑰-2D.html">打开 2D 兼容版</a>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ------------------------------------------------------------------
+     粒子玫瑰 3D · Particle Rose 3D
+     把截图里的心形轨迹、等距重采样与花瓣渐变思路，扩展为真正的
+     三维玫瑰：实例化花瓣、曲面光照、景深遮挡、可旋转星光。
+     纯 WebGL2 + Canvas 2D，无任何外部依赖。
+  ------------------------------------------------------------------ */
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, v) => {
+    const t = clamp((v - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  const mixColor = (a, b, t) => [
+    lerp(a[0], b[0], t),
+    lerp(a[1], b[1], t),
+    lerp(a[2], b[2], t)
+  ];
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const vAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const vSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const vMul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const vCross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0]
+  ];
+  const vLen = a => Math.hypot(a[0], a[1], a[2]);
+  const vNorm = a => {
+    const l = vLen(a);
+    return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0];
+  };
+  const vLerp = (a, b, t) => [
+    lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)
+  ];
+
+  function mat4Perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+
+  function mat4LookAt(eye, center, up) {
+    const z = vNorm(vSub(eye, center));
+    const x = vNorm(vCross(up, z));
+    const y = vCross(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -vDot(x, eye), -vDot(y, eye), -vDot(z, eye), 1
+    ]);
+  }
+
+  function mat4Multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] = a[r] * b0 + a[4 + r] * b1 + a[8 + r] * b2 + a[12 + r] * b3;
+      }
+    }
+    return out;
+  }
+
+  function mat4Ortho(left, right, bottom, top, near, far) {
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      -2 * lr, 0, 0, 0,
+      0, -2 * bt, 0, 0,
+      0, 0, 2 * nf, 0,
+      (left + right) * lr, (top + bottom) * bt, (far + near) * nf, 1
+    ]);
+  }
+
+  /* ----------------------------- 来自截图的参数与轨迹 ----------------------------- */
+
+  const CFG = {
+    BG_COLOR: [8, 8, 16],
+    PATH_SMOOTHNESS: 1500,
+    SPARK_SPEED: 0.0018,
+    SPARK_COLOR: [255, 240, 200],
+    SPARK_RADIUS: 6,
+    SPARK_GLOW_RADIUS: 20,
+    TRAIL_LENGTH: 600,
+    TRAIL_PETAL_SPAWN_RATE: 0.06,
+    PETAL_SIZES: [20, 30, 40, 50],
+    PETAL_LIFESPAN: 700
+  };
+
+  const FOV_DEG = 32;
+  const FOV_RAD = FOV_DEG * Math.PI / 180;
+  const TAN_HALF_FOV = Math.tan(FOV_RAD / 2);
+  const FIT_HEIGHT = 3.6;
+  const FIT_WIDTH = 2.7;
+  const TARGET = [0, -0.28, 0];
+  const BLOOM_DURATION = 3.2;
+  const ZOOM_MIN = 0.72;
+  const ZOOM_MAX = 1.45;
+  const SHADOW_SIZE = 2048;
+  const LIGHT_DIR = vNorm([-0.45, 0.78, 0.55]);
+
+  function generateHeartPath(center, scale, numPoints) {
+    const path = [];
+    for (let i = 0; i < numPoints; i++) {
+      const t = 2 * Math.PI * i / numPoints;
+      const xRel = 16 * Math.pow(Math.sin(t), 3);
+      const yRel = 13 * Math.cos(t) - 5 * Math.cos(2 * t)
+        - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      const x = center[0] + xRel * scale;
+      const y = center[1] - yRel * scale;
+      path.push([x, y]);
+    }
+    return path;
+  }
+
+  function resamplePathEvenly(path, targetCount) {
+    const arcLengths = [0.0];
+    for (let i = 1; i < path.length; i++) {
+      const dx = path[i][0] - path[i - 1][0];
+      const dy = path[i][1] - path[i - 1][1];
+      arcLengths.push(arcLengths[i - 1] + Math.hypot(dx, dy));
+    }
+    const totalLength = arcLengths[arcLengths.length - 1];
+    const evenPath = [];
+
+    for (let i = 0; i < targetCount; i++) {
+      const targetDist = (i / targetCount) * totalLength;
+      let idx = 0;
+      while (idx < arcLengths.length - 1 && arcLengths[idx] < targetDist) idx++;
+      if (idx === 0) {
+        evenPath.push(path[0]);
+      } else {
+        const seg = arcLengths[idx] - arcLengths[idx - 1];
+        const t = seg > 0 ? (targetDist - arcLengths[idx - 1]) / seg : 0;
+        evenPath.push([
+          path[idx - 1][0] + t * (path[idx][0] - path[idx - 1][0]),
+          path[idx - 1][1] + t * (path[idx][1] - path[idx - 1][1])
+        ]);
+      }
+    }
+    return evenPath;
+  }
+
+  /* ----------------------------- 花瓣配色 ----------------------------- */
+
+  const PETAL_PALETTES = [
+    { base: [47, 3, 22], mid: [146, 11, 51], tip: [248, 79, 117], rim: [255, 164, 181] },
+    { base: [59, 3, 25], mid: [173, 15, 61], tip: [254, 100, 135], rim: [255, 186, 197] },
+    { base: [72, 5, 29], mid: [195, 23, 71], tip: [255, 128, 155], rim: [255, 205, 210] },
+    { base: [84, 6, 32], mid: [216, 36, 83], tip: [255, 153, 172], rim: [255, 222, 220] },
+    { base: [97, 7, 35], mid: [233, 55, 96], tip: [255, 179, 191], rim: [255, 236, 231] },
+    { base: [101, 7, 35], mid: [235, 58, 97], tip: [255, 181, 193], rim: [255, 235, 229] },
+    { base: [86, 6, 31], mid: [211, 36, 77], tip: [255, 144, 156], rim: [255, 216, 210] },
+    { base: [78, 5, 28], mid: [198, 27, 68], tip: [255, 119, 136], rim: [255, 201, 201] }
+  ];
+
+  const FLOWER_PALETTES = PETAL_PALETTES.map(p => ({
+    base: p.base.map(v => v / 255),
+    mid: p.mid.map(v => v / 255),
+    tip: p.tip.map(v => v / 255),
+    rim: p.rim.map(v => v / 255)
+  }));
+
+  // 从外到内的一圈圈花瓣。cup 与 rec 让花瓣在三维中向内抱合、向外翻卷。
+  const RING_SPECS = [
+    { count: 8, len: 0.88, wid: 0.44, base: 0.082, tilt: -0.02, y: -0.090, cup: 0.18, rec: -0.14, ruff: 0.060, delay: 0.00, palette: 0 },
+    { count: 8, len: 0.80, wid: 0.40, base: 0.078, tilt: 0.10, y: -0.075, cup: 0.19, rec: -0.10, ruff: 0.062, delay: 0.07, palette: 1 },
+    { count: 7, len: 0.70, wid: 0.37, base: 0.073, tilt: 0.22, y: -0.060, cup: 0.20, rec: -0.05, ruff: 0.060, delay: 0.14, palette: 2 },
+    { count: 6, len: 0.60, wid: 0.33, base: 0.068, tilt: 0.36, y: -0.045, cup: 0.21, rec: 0.00, ruff: 0.055, delay: 0.21, palette: 3 },
+    { count: 6, len: 0.50, wid: 0.28, base: 0.063, tilt: 0.52, y: -0.030, cup: 0.22, rec: 0.05, ruff: 0.050, delay: 0.28, palette: 4 },
+    { count: 5, len: 0.41, wid: 0.245, base: 0.058, tilt: 0.70, y: -0.015, cup: 0.24, rec: 0.10, ruff: 0.045, delay: 0.35, palette: 5 },
+    { count: 5, len: 0.32, wid: 0.21, base: 0.052, tilt: 0.88, y: 0.000, cup: 0.26, rec: 0.15, ruff: 0.035, delay: 0.42, palette: 6 },
+    { count: 4, len: 0.24, wid: 0.17, base: 0.046, tilt: 1.05, y: 0.012, cup: 0.26, rec: 0.20, ruff: 0.025, delay: 0.48, palette: 6 }
+  ];
+
+  const RING_OFFSETS = [0.10, 0.48, 0.22, 0.60, 0.34, 0.74, 0.42, 0.86, 0.28];
+
+  /* ----------------------------- 基础设置 ----------------------------- */
+
+  const glCanvas = document.getElementById("scene");
+  const overlay = document.getElementById("overlay");
+  const fxCtx = overlay.getContext("2d", { alpha: true });
+  const errorPanel = document.getElementById("webglError");
+  const errorDetail = document.getElementById("webglErrorDetail");
+
+  const gl = glCanvas.getContext("webgl2", {
+    alpha: false,
+    antialias: true,
+    depth: true,
+    stencil: false,
+    premultipliedAlpha: false,
+    preserveDrawingBuffer: true,
+    powerPreference: "high-performance"
+  });
+
+  if (!gl) {
+    errorPanel.hidden = false;
+    errorDetail.textContent = "无法创建 WebGL2 上下文。";
+    return;
+  }
+
+  let W = 0;
+  let H = 0;
+  let DPR = 1;
+  let compact = false;
+  let bgCx = 0;
+  let bgCy = 0;
+  let bgR = 240;
+
+  let animTime = 0;
+  let bloomStart = 0;
+  let lastTime = performance.now();
+  let paused = false;
+  let autoRotate = true;
+  let needsRender = true;
+  let dragging = false;
+
+  let debugPetalLimit = -1;
+  let debugHidePoints = false;
+  let debugHideMesh = false;
+
+  const view = { azimuth: 0.42, elevation: 0.54, zoom: 1.0 };
+  const camera = { position: [0, 1.2, 6], viewProj: null };
+
+  let floatSprites = [];
+  let floaters = [];
+  let ambientTarget = 9;
+  let ambientAcc = 0;
+
+  const activePointers = new Map();
+  let drag = null;
+  let pinch = null;
+  let pointerMode = null;
+
+  /* ----------------------------- 小工具 ----------------------------- */
+
+  function petalWidthProfile(u) {
+    return Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(clamp(u, 0, 1), 0.86))), 0.38);
+  }
+
+  function clampScreenToViewport() {
+    // Kept as a hook for resizing logic; camera is recalculated in updateCamera().
+  }
+
+  /* ----------------------------- 背景纹理 ----------------------------- */
+
+  let bgTexture = null;
+  let bgProgram = null;
+  let bgVao = null;
+  let bgTextureDirty = true;
+  let backgroundCanvas = null;
+
+  let shadowFbo = null;
+  let shadowTexture = null;
+  let lightViewProj = null;
+  let petalDepthProgInfo = null;
+  let meshDepthProgInfo = null;
+
+  function buildBackground() {
+    if (!backgroundCanvas) {
+      backgroundCanvas = document.createElement("canvas");
+    }
+    backgroundCanvas.width = glCanvas.width;
+    backgroundCanvas.height = glCanvas.height;
+    const g = backgroundCanvas.getContext("2d");
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const rng = mulberry32(0x517A2E1D);
+
+    // 深色星云底
+    const bg = g.createRadialGradient(bgCx, bgCy - bgR * 0.08, bgR * 0.15, bgCx, bgCy, Math.max(W, H) * 0.82);
+    bg.addColorStop(0, "#190914");
+    bg.addColorStop(0.34, "#0e0710");
+    bg.addColorStop(0.68, "#07040b");
+    bg.addColorStop(1, "#020207");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+
+    // 玫瑰背后的柔光
+    g.globalCompositeOperation = "lighter";
+    const glow = g.createRadialGradient(bgCx, bgCy - bgR * 0.02, 0, bgCx, bgCy, bgR * 2.15);
+    glow.addColorStop(0, "rgba(206, 40, 94, .20)");
+    glow.addColorStop(0.24, "rgba(150, 24, 69, .12)");
+    glow.addColorStop(0.58, "rgba(69, 20, 59, .06)");
+    glow.addColorStop(1, "rgba(8, 6, 20, 0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+
+    const violet = g.createRadialGradient(W * 0.79, H * 0.17, 0, W * 0.79, H * 0.17, Math.max(W, H) * 0.42);
+    violet.addColorStop(0, "rgba(73, 48, 142, .085)");
+    violet.addColorStop(0.55, "rgba(44, 26, 82, .03)");
+    violet.addColorStop(1, "rgba(0, 0, 0, 0)");
+    g.fillStyle = violet;
+    g.fillRect(0, 0, W, H);
+
+    const warm = g.createRadialGradient(W * 0.11, H * 0.88, 0, W * 0.11, H * 0.88, Math.max(W, H) * 0.35);
+    warm.addColorStop(0, "rgba(109, 32, 61, .065)");
+    warm.addColorStop(1, "rgba(0, 0, 0, 0)");
+    g.fillStyle = warm;
+    g.fillRect(0, 0, W, H);
+
+    g.globalCompositeOperation = "source-over";
+
+    // 静态星空
+    const starCount = Math.min(300, Math.round(W * H / 7700));
+    for (let i = 0; i < starCount; i++) {
+      const x = rng() * W;
+      const y = rng() * H;
+      const s = 0.25 + Math.pow(rng(), 2.6) * 1.25;
+      const a = 0.1 + Math.pow(rng(), 2.1) * 0.62;
+      const tint = rng();
+      const col = tint < 0.14 ? "255, 218, 229" : tint < 0.3 ? "208, 215, 255" : "255, 241, 244";
+      g.fillStyle = `rgba(${col}, ${a})`;
+      g.beginPath();
+      g.arc(x, y, s, 0, TAU);
+      g.fill();
+    }
+
+    // 截图里的爱心轨迹，作为玫瑰背后的星尘光边
+    const hScale = Math.min(bgR * 0.094, W * 0.0285, H * 0.031);
+    const hCenter = [bgCx, bgCy - 4.75 * hScale];
+    const heartPath = generateHeartPath(hCenter, hScale, CFG.PATH_SMOOTHNESS);
+    const heartResampled = resamplePathEvenly(heartPath, 900);
+
+    g.save();
+    g.globalCompositeOperation = "lighter";
+    g.lineJoin = "round";
+    g.beginPath();
+    heartResampled.forEach(([x, y], i) => {
+      if (i % 3 === 0) i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    });
+    g.closePath();
+    g.strokeStyle = "rgba(255, 91, 137, .035)";
+    g.lineWidth = Math.max(5, bgR * 0.038);
+    g.stroke();
+    g.strokeStyle = "rgba(255, 131, 164, .045)";
+    g.lineWidth = Math.max(2, bgR * 0.013);
+    g.stroke();
+
+    for (let i = 0; i < heartResampled.length; i++) {
+      if (rng() < 0.24) continue;
+      const [px, py] = heartResampled[i];
+      const nx = (rng() - 0.5) * hScale * 1.4;
+      const ny = (rng() - 0.5) * hScale * 1.4;
+      const rr = 0.35 + Math.pow(rng(), 2.2) * 1.15;
+      const tw = rng();
+      const col = mixColor([255, 93, 135], [255, 220, 227], tw * 0.82);
+      g.fillStyle = rgba(col, 0.1 + rng() * 0.38);
+      g.beginPath();
+      g.arc(px + nx, py + ny, rr, 0, TAU);
+      g.fill();
+    }
+
+    const dustCount = 620;
+    for (let i = 0; i < dustCount; i++) {
+      const ref = heartResampled[(rng() * heartResampled.length) | 0];
+      const ang = rng() * TAU;
+      const dist = Math.pow(rng(), 1.7) * hScale * 8.5;
+      const x = ref[0] + Math.cos(ang) * dist;
+      const y = ref[1] + Math.sin(ang) * dist * 0.8;
+      const rr = 0.25 + rng() * 0.75;
+      const a = rng() < 0.72 ? 0.035 + rng() * 0.075 : 0.13 + rng() * 0.15;
+      g.fillStyle = rng() < 0.15
+        ? `rgba(255, 227, 211, ${a})`
+        : `rgba(255, 121, 158, ${a})`;
+      g.beginPath();
+      g.arc(x, y, rr, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+
+    // 画布暗角
+    const vig = g.createRadialGradient(bgCx, bgCy, Math.min(W, H) * 0.25, bgCx, bgCy, Math.max(W, H) * 0.76);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(0.68, "rgba(0, 0, 0, .12)");
+    vig.addColorStop(1, "rgba(0, 0, 0, .57)");
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+
+    // 上传为 WebGL 纹理
+    gl.bindTexture(gl.TEXTURE_2D, bgTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backgroundCanvas);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    bgTextureDirty = false;
+  }
+
+  /* ----------------------------- 2D 飘落花瓣（叠在 3D 上） ----------------------------- */
+
+  function makePetalSprite(palette, seed) {
+    const size = 96;
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(size * DPR);
+    c.height = Math.ceil(size * DPR);
+    const g = c.getContext("2d");
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.translate(size / 2, size / 2);
+
+    const L = size * 0.76;
+    const HW = size * 0.3;
+    const bend = (Math.random() - 0.5) * HW * 0.5;
+    const centerY = p => bend * Math.sin(Math.PI * p);
+    const half = p => HW * petalWidthProfile(p);
+    const N = 30;
+
+    g.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const p = i / N;
+      const x = (p - 0.5) * L;
+      const y = centerY(p) - half(p);
+      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    for (let i = N; i >= 0; i--) {
+      const p = i / N;
+      const x = (p - 0.5) * L;
+      const y = centerY(p) + half(p);
+      g.lineTo(x, y);
+    }
+    g.closePath();
+
+    const fill = g.createLinearGradient(-L / 2, -HW * 0.4, L / 2, HW * 0.45);
+    fill.addColorStop(0, rgba(mixColor(palette.base, palette.mid, 0.62), 0.72));
+    fill.addColorStop(0.38, rgba(palette.mid, 0.88));
+    fill.addColorStop(0.76, rgba(palette.tip, 0.93));
+    fill.addColorStop(1, rgba(palette.rim, 0.97));
+    g.fillStyle = fill;
+    g.shadowColor = rgba(palette.tip, 0.5);
+    g.shadowBlur = size * 0.15;
+    g.fill();
+    g.shadowBlur = 0;
+
+    const sheen = g.createRadialGradient(-L * 0.1, -HW * 0.45, 0, -L * 0.1, -HW * 0.45, L * 0.55);
+    sheen.addColorStop(0, "rgba(255, 243, 243, .26)");
+    sheen.addColorStop(0.45, "rgba(255, 196, 213, .08)");
+    sheen.addColorStop(1, "rgba(255, 173, 198, 0)");
+    g.fillStyle = sheen;
+    g.fill();
+
+    g.strokeStyle = rgba(palette.rim, 0.45);
+    g.lineWidth = Math.max(0.7, size * 0.008);
+    g.stroke();
+
+    g.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const p = i / N;
+      const x = (p - 0.5) * L;
+      const y = centerY(p) + bend * 0.15 * Math.sin(Math.PI * p);
+      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.strokeStyle = rgba(palette.rim, 0.16);
+    g.lineWidth = Math.max(0.7, size * 0.009);
+    g.stroke();
+
+    g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 76; i++) {
+      const p = 0.03 + Math.random() * 0.94;
+      const q = Math.random() * 2 - 1;
+      const x = (p - 0.5) * L;
+      const y = centerY(p) + q * half(p);
+      let col = mixColor(palette.mid, palette.tip, smoothstep(0.1, 0.95, p));
+      col = mixColor(col, palette.rim, Math.pow(Math.abs(q), 2.2) * 0.35);
+      const rr = 0.36 + Math.pow(Math.random(), 1.8) * 1.2;
+      const a = 0.28 + Math.random() * 0.45;
+      g.fillStyle = rgba(col, a);
+      g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+    }
+
+    return { canvas: c, css: size };
+  }
+
+  function buildFloatSprites() {
+    floatSprites = [];
+    for (let i = 0; i < 7; i++) {
+      floatSprites.push(makePetalSprite(PETAL_PALETTES[2 + (i % 5)], Math.random() * TAU));
+    }
+  }
+
+  function makeFloater(x, y, opts = {}) {
+    const sprite = floatSprites[(Math.random() * floatSprites.length) | 0];
+    const ambient = !!opts.ambient;
+    return {
+      x,
+      y,
+      sprite,
+      vx: opts.vx ?? ((Math.random() - 0.5) * 12),
+      vy: opts.vy ?? (ambient ? 7 + Math.random() * 11 : 24 + Math.random() * 30),
+      gravity: opts.gravity ?? (ambient ? 1.2 : 9),
+      rot: opts.rot ?? (Math.random() * TAU),
+      vr: opts.vr ?? ((Math.random() - 0.5) * 0.5),
+      size: opts.size ?? (20 + Math.random() * 34),
+      alpha: opts.alpha ?? (0.35 + Math.random() * 0.42),
+      phase: Math.random() * TAU,
+      sway: 5 + Math.random() * 15,
+      swaySpeed: 0.45 + Math.random() * 0.7,
+      age: 0,
+      maxAge: opts.maxAge ?? (16 + Math.random() * 14),
+      ambient
+    };
+  }
+
+  function addAmbientPetal(fromTop) {
+    if (floaters.length >= 76) return;
+    const x = Math.random() * W;
+    const y = fromTop ? -34 : Math.random() * H;
+    floaters.push(makeFloater(x, y, {
+      ambient: true,
+      vx: -8 + Math.random() * 16,
+      vy: 8 + Math.random() * 12,
+      gravity: 1.5,
+      size: 14 + Math.random() * 22,
+      alpha: 0.45 + Math.random() * 0.3
+    }));
+  }
+
+  function rebuildFloaters() {
+    floaters = [];
+    for (let i = 0; i < ambientTarget; i++) addAmbientPetal(false);
+    ambientAcc = 0;
+  }
+
+  function spawnBurst(x, y, count = 15) {
+    for (let i = 0; i < count && floaters.length < 84; i++) {
+      const ang = Math.random() * TAU;
+      const speed = 28 + Math.random() * 102;
+      floaters.push(makeFloater(x + Math.cos(ang) * 7, y + Math.sin(ang) * 7, {
+        ambient: false,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed - 18,
+        gravity: 18 + Math.random() * 12,
+        vr: (Math.random() - 0.5) * 1.3,
+        size: 16 + Math.random() * 33,
+        alpha: 0.38 + Math.random() * 0.48,
+        maxAge: 7 + Math.random() * 6
+      }));
+    }
+  }
+
+  function updateFloaters(dt) {
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.age += dt;
+      f.vy += f.gravity * dt;
+      f.vx *= (1 - 0.08 * dt);
+      f.x += (f.vx + Math.sin(animTime * f.swaySpeed + f.phase) * f.sway) * dt;
+      f.y += f.vy * dt;
+      f.rot += f.vr * dt;
+      if (f.age > f.maxAge || f.y > H + 90 || f.x < -120 || f.x > W + 120) {
+        floaters.splice(i, 1);
+      }
+    }
+
+    ambientAcc += dt;
+    let ambientCount = 0;
+    for (const f of floaters) if (f.ambient) ambientCount++;
+    if (ambientCount < ambientTarget && ambientAcc > 0.72) {
+      ambientAcc = 0;
+      addAmbientPetal(true);
+    }
+  }
+
+  function drawFloaters() {
+    fxCtx.setTransform(1, 0, 0, 1, 0, 0);
+    fxCtx.clearRect(0, 0, overlay.width, overlay.height);
+    fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fxCtx.globalCompositeOperation = "source-over";
+    for (const f of floaters) {
+      const fadeIn = clamp(f.age / 0.8, 0, 1);
+      const fadeOut = clamp((f.maxAge - f.age) / 1.8, 0, 1);
+      const alpha = f.alpha * fadeIn * fadeOut;
+      if (alpha <= 0.005) continue;
+      const size = f.size;
+      fxCtx.save();
+      fxCtx.translate(f.x, f.y);
+      fxCtx.rotate(f.rot);
+      fxCtx.globalAlpha = alpha;
+      fxCtx.drawImage(f.sprite.canvas, -size / 2, -size / 2, size, size);
+      fxCtx.restore();
+    }
+    fxCtx.globalAlpha = 1;
+  }
+
+  /* ----------------------------- WebGL 着色器 ----------------------------- */
+
+  const BG_VERT = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUV;
+out vec2 vUV;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+  vUV = aUV;
+}`;
+
+  const BG_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex;
+out vec4 outColor;
+void main() {
+  vec3 c = texture(uTex, vUV).rgb;
+  outColor = vec4(c, 1.0);
+}`;
+
+  const PETAL_VERT = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aUV;
+layout(location = 1) in vec4 iA; // angle, baseR, length, width
+layout(location = 2) in vec4 iB; // tiltFinal, baseY, cup, recurve
+layout(location = 3) in vec4 iC; // seed, delay, bend, ruffle
+layout(location = 4) in vec4 iD; // openFinal, tone, phase, unused
+layout(location = 5) in vec3 iBase;
+layout(location = 6) in vec3 iMid;
+layout(location = 7) in vec3 iTip;
+layout(location = 8) in vec3 iRim;
+
+uniform mat4 uViewProj;
+uniform mat4 uLightVP;
+uniform float uBloom;
+uniform float uTime;
+
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vColor;
+out float vU;
+out float vV;
+out vec4 vLightPos;
+
+vec3 evalPetal(float u, float v, float p) {
+  float seed = iC.x;
+  float tilt = mix(1.30, iB.x, p);
+  tilt += 0.012 * sin(uTime * 0.65 + seed) * p;
+
+  float L = iA.z * mix(1.0 - 0.34 * iD.x, 1.0, p);
+  float width = iA.w * (1.0 + 0.04 * sin(16.0 * u + seed));
+  float lateral = v * width + iC.z * sin(3.14159265 * u);
+  float cup = iB.z * v * v * (0.35 + 0.65 * p);
+  float recurve = iB.w * u * u * (0.40 + 0.60 * p);
+  float ruffle = iC.w * pow(abs(v), 3.0)
+    * sin(seed + 10.0 * u + 2.2 * v) * smoothstep(0.15, 1.0, u);
+  float wrap = (0.12 + 0.28 * (1.0 - iD.x)) * iA.w * v * v * p;
+
+  float ca = cos(iA.x);
+  float sa = sin(iA.x);
+  vec3 er = vec3(ca, 0.0, sa);
+  vec3 et = vec3(-sa, 0.0, ca);
+  vec3 up = vec3(0.0, 1.0, 0.0);
+  vec3 A = cos(tilt) * er + sin(tilt) * up;
+  vec3 B = -sin(tilt) * er + cos(tilt) * up;
+
+  return er * iA.y + up * iB.y + A * (L * u - wrap) + et * lateral
+    + B * (cup + recurve + ruffle);
+}
+
+void main() {
+  float u = clamp(aUV.x, 0.0, 1.0);
+  float v = clamp(aUV.y, -1.0, 1.0);
+  float p = clamp((uBloom - iC.y) / 0.42, 0.0, 1.0);
+  p = p * p * (3.0 - 2.0 * p);
+
+  vec3 pos = evalPetal(u, v, p);
+
+  // 用参数曲面的有限差分求平滑法线；若直接用屏幕导数，
+  // 每个三角形只有一片法线，会呈现低多边形折面感。
+  float uc = clamp(u, 0.015, 0.985);
+  float vNeighbor = v < 0.998 ? min(v + 0.004, 1.0) : v - 0.004;
+  vec3 basePos = evalPetal(uc, v, p);
+  vec3 dU = evalPetal(uc + 0.002, v, p) - basePos;
+  vec3 dV = evalPetal(uc, vNeighbor, p) - basePos;
+  vNormal = normalize(cross(dU, dV));
+
+  float t0 = smoothstep(0.0, 0.58, u);
+  vec3 c = mix(iBase, iMid, t0);
+  c = mix(c, iTip, smoothstep(0.52, 1.0, u));
+  c = mix(c, iRim, pow(abs(v), 2.8) * 0.46);
+  c *= 0.82 + 0.18 * smoothstep(0.0, 0.55, u);
+  c *= 0.94 + 0.12 * iD.y;
+  vColor = pow(max(c, vec3(0.0)), vec3(2.2));
+  vU = u;
+  vV = v;
+  vWorld = pos;
+  vLightPos = uLightVP * vec4(pos, 1.0);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}`;
+
+  const PETAL_FRAG = `#version 300 es
+precision highp float;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vColor;
+in float vU;
+in float vV;
+in vec4 vLightPos;
+uniform vec3 uCamPos;
+uniform float uExposure;
+uniform sampler2D uPetalTex;
+uniform float uAlphaCutoff;
+uniform sampler2D uShadowMap;
+uniform vec2 uShadowTexel;
+out vec4 outColor;
+
+float shadowFactor(vec3 sc, vec3 N, vec3 L) {
+  if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0 || sc.z <= 0.0 || sc.z >= 1.0) {
+    return 1.0;
+  }
+  float bias = 0.0015 + 0.0045 * (1.0 - max(dot(N, L), 0.0));
+  float sum = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      float d = texture(uShadowMap, sc.xy + vec2(float(x), float(y)) * uShadowTexel).r;
+      sum += step(sc.z - bias, d);
+    }
+  }
+  return sum / 9.0;
+}
+
+void main() {
+  // 用 2D 花瓣纹理的 alpha 作为轮廓遮罩，几何体只负责三维曲面。
+  float edgeAlpha = texture(uPetalTex, vec2(vV * 0.5 + 0.5, vU)).a;
+  if (edgeAlpha < uAlphaCutoff) discard;
+
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uCamPos - vWorld);
+  if (dot(N, V) < 0.0) N = -N;
+
+  vec3 L1 = normalize(vec3(-0.45, 0.78, 0.55));
+  vec3 L2 = normalize(vec3(0.62, 0.25, -0.52));
+  vec3 L3 = normalize(vec3(0.15, 0.15, 0.95));
+
+  float d1 = max(dot(N, L1), 0.0);
+  float d2 = max(dot(N, L2), 0.0);
+  float d3 = max(dot(N, L3), 0.0);
+  float back = max(dot(-N, L1), 0.0);
+  float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 38.0);
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  float ao = mix(0.62, 1.0, smoothstep(0.02, 0.55, vU));
+
+  vec3 shadowCoord = vLightPos.xyz / vLightPos.w * 0.5 + 0.5;
+  float shadow = shadowFactor(shadowCoord, N, L1);
+
+  vec3 base = vColor;
+  float keyShadow = 0.42 + 0.58 * shadow;
+  vec3 lit = base * (0.20 + 0.80 * d1 * keyShadow + 0.18 * d2 + 0.06 * d3);
+  lit += base * back * 0.10 * (0.25 + 0.75 * shadow) * (1.0 - 0.4 * vU);
+  lit += vec3(1.0, 0.73, 0.79) * spec * 0.12 * (0.30 + 0.70 * shadow);
+  lit += mix(base, vec3(1.0, 0.73, 0.80), 0.42) * fres * 0.10 * (0.35 + 0.65 * vU);
+  lit *= ao * uExposure;
+  outColor = vec4(pow(max(lit, 0.0), vec3(1.0 / 2.2)), edgeAlpha);
+}`;
+
+  const MESH_VERT = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aColor;
+layout(location = 2) in vec3 aNormal;
+layout(location = 3) in float aFlex;
+uniform mat4 uViewProj;
+uniform mat4 uLightVP;
+uniform float uTime;
+out vec3 vWorld;
+out vec3 vColor;
+out vec3 vNormal;
+out float vFlex;
+out vec4 vLightPos;
+
+void main() {
+  vec3 p = aPos;
+  float flex = aFlex * aFlex;
+  p.x += sin(uTime * 0.65 + aFlex * 4.5 + aPos.y * 1.3) * flex * 0.022;
+  p.z += cos(uTime * 0.52 + aFlex * 3.2) * flex * 0.014;
+  p.y += sin(uTime * 0.55 + aFlex * 2.1) * flex * 0.006;
+  vWorld = p;
+  vColor = pow(max(aColor, vec3(0.0)), vec3(2.2));
+  vNormal = aNormal;
+  vFlex = aFlex;
+  vLightPos = uLightVP * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p, 1.0);
+}`;
+
+  const MESH_FRAG = `#version 300 es
+precision highp float;
+in vec3 vWorld;
+in vec3 vColor;
+in vec3 vNormal;
+in float vFlex;
+in vec4 vLightPos;
+uniform vec3 uCamPos;
+uniform sampler2D uShadowMap;
+uniform vec2 uShadowTexel;
+out vec4 outColor;
+
+float shadowFactor(vec3 sc, vec3 N, vec3 L) {
+  if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0 || sc.z <= 0.0 || sc.z >= 1.0) {
+    return 1.0;
+  }
+  float bias = 0.0015 + 0.0045 * (1.0 - max(dot(N, L), 0.0));
+  float sum = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      float d = texture(uShadowMap, sc.xy + vec2(float(x), float(y)) * uShadowTexel).r;
+      sum += step(sc.z - bias, d);
+    }
+  }
+  return sum / 9.0;
+}
+
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uCamPos - vWorld);
+  if (dot(N, V) < 0.0) N = -N;
+
+  vec3 L1 = normalize(vec3(-0.45, 0.78, 0.55));
+  vec3 L2 = normalize(vec3(0.62, 0.25, -0.52));
+  float d1 = max(dot(N, L1), 0.0);
+  float d2 = max(dot(N, L2), 0.0);
+  float wrap = clamp(0.5 + 0.5 * dot(N, L1), 0.0, 1.0);
+  float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 24.0);
+
+  vec3 shadowCoord = vLightPos.xyz / vLightPos.w * 0.5 + 0.5;
+  float shadow = shadowFactor(shadowCoord, N, L1);
+
+  float keyShadow = 0.42 + 0.58 * shadow;
+  vec3 lit = vColor * (0.18 + 0.72 * d1 * keyShadow + 0.32 * d2 + 0.18 * wrap);
+  lit += vec3(0.70, 0.92, 0.70) * spec * 0.08 * (0.30 + 0.70 * shadow);
+  lit += vColor * 0.06 * wrap;
+  outColor = vec4(pow(max(lit, 0.0), vec3(1.0 / 2.2)), 1.0);
+}`;
+
+  const POINT_VERT = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aColor;
+layout(location = 2) in float aSize;
+layout(location = 3) in float aPhase;
+layout(location = 4) in float aSpeed;
+layout(location = 5) in float aBirth;
+
+uniform mat4 uViewProj;
+uniform float uTime;
+uniform float uPointScale;
+uniform float uBloom;
+out vec3 vColor;
+
+void main() {
+  vec4 clip = uViewProj * vec4(aPos, 1.0);
+  gl_Position = clip;
+
+  float tw = 0.5 + 0.5 * sin(uTime * aSpeed + aPhase);
+  tw = pow(max(tw, 0.0), 1.7);
+  float flicker = mix(0.32, 1.0, tw);
+  float reveal = smoothstep(aBirth, aBirth + 0.15, uBloom);
+  vColor = aColor * flicker * reveal;
+
+  float size = aSize * uPointScale / max(clip.w, 0.001);
+  gl_PointSize = clamp(size, 1.0, 96.0);
+}`;
+
+  const POINT_FRAG = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 outColor;
+
+void main() {
+  vec2 q = gl_PointCoord - 0.5;
+  float r = length(q) * 2.0;
+  float halo = pow(max(0.0, 1.0 - r), 3.0);
+  float core = pow(max(0.0, 1.0 - r * 1.8), 8.0);
+  vec3 col = vColor * (halo * 1.15 + core * 2.5);
+  outColor = vec4(col, 1.0);
+}`;
+
+  const PETAL_DEPTH_FRAG = `#version 300 es
+precision highp float;
+in float vU;
+in float vV;
+uniform sampler2D uPetalTex;
+out vec4 outColor;
+void main() {
+  if (texture(uPetalTex, vec2(vV * 0.5 + 0.5, vU)).a < 0.45) discard;
+  outColor = vec4(0.0);
+}`;
+
+  const MESH_DEPTH_FRAG = `#version 300 es
+precision highp float;
+out vec4 outColor;
+void main() {
+  outColor = vec4(0.0);
+}`;
+
+  /* ----------------------------- WebGL 程序 ----------------------------- */
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader) || "Unknown shader compile error";
+      gl.deleteShader(shader);
+      throw new Error(log);
+    }
+    return shader;
+  }
+
+  function createProgram(vertSource, fragSource) {
+    const vs = compileShader(gl.VERTEX_SHADER, vertSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fragSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(program) || "Unknown program link error";
+      gl.deleteProgram(program);
+      throw new Error(log);
+    }
+    return program;
+  }
+
+  function bufferData(data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) {
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(target, buffer);
+    gl.bufferData(target, data, usage);
+    return buffer;
+  }
+
+  let bgProgInfo = null;
+  let petalProgInfo = null;
+  let meshProgInfo = null;
+  let pointProgInfo = null;
+  let bgQuadVao = null;
+  let petalMaskTexture = null;
+  let msaaEnabled = false;
+
+  function buildPetalMaskTexture() {
+    const w = 512, h = 768;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, w, h);
+    const px = x => (x * 0.5 + 0.5) * w;
+    const py = u => (1 - u) * h;
+
+    // 带柔和瓣尖缺口与圆润外缘的玫瑰花瓣轮廓
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.moveTo(px(0), py(0.025));
+    g.bezierCurveTo(px(-0.30), py(0.060), px(-0.80), py(0.280), px(-0.91), py(0.560));
+    g.bezierCurveTo(px(-0.99), py(0.780), px(-0.82), py(0.950), px(-0.56), py(0.950));
+    g.bezierCurveTo(px(-0.34), py(0.950), px(-0.16), py(0.910), px(0), py(0.855));
+    g.bezierCurveTo(px(0.16), py(0.910), px(0.34), py(0.950), px(0.56), py(0.950));
+    g.bezierCurveTo(px(0.82), py(0.950), px(0.99), py(0.780), px(0.91), py(0.560));
+    g.bezierCurveTo(px(0.80), py(0.280), px(0.30), py(0.060), px(0), py(0.025));
+    g.closePath();
+    g.fill();
+
+    petalMaskTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, petalMaskTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  function setupBackgroundGL() {
+    bgProgram = createProgram(BG_VERT, BG_FRAG);
+    bgProgInfo = {
+      program: bgProgram,
+      uTex: gl.getUniformLocation(bgProgram, "uTex")
+    };
+    bgTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, bgTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    bgQuadVao = gl.createVertexArray();
+    gl.bindVertexArray(bgQuadVao);
+    const quad = new Float32Array([
+      -1, -1, 0, 0,
+       1, -1, 1, 0,
+      -1,  1, 0, 1,
+       1,  1, 1, 1
+    ]);
+    bufferData(quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+    bufferData(new Uint16Array([0, 1, 2, 2, 1, 3]), gl.ELEMENT_ARRAY_BUFFER);
+    gl.bindVertexArray(null);
+  }
+
+  /* ----------------------------- 花瓣实例数据 ----------------------------- */
+
+  let petalInstances = [];
+  let petalVao = null;
+  let petalIndexCount = 0;
+  let petalUniforms = null;
+
+  function buildPetalInstances() {
+    const rng = mulberry32(0x3D0F7A11);
+    const petals = [];
+
+    RING_SPECS.forEach((spec, ring) => {
+      const palette = FLOWER_PALETTES[spec.palette];
+      for (let j = 0; j < spec.count; j++) {
+        const angle = RING_OFFSETS[ring] + ring * 0.07
+          + j * TAU / spec.count + (rng() - 0.5) * 0.13;
+        const length = spec.len * (0.90 + rng() * 0.20);
+        const width = spec.wid * (0.92 + rng() * 0.16);
+        const baseR = spec.base * (0.92 + rng() * 0.16);
+        const tilt = spec.tilt + (rng() - 0.5) * 0.07;
+        const baseY = spec.y * (0.90 + rng() * 0.20);
+        const cup = spec.cup * (0.85 + rng() * 0.30);
+        const recurve = spec.rec * (0.85 + rng() * 0.30);
+        const seed = rng() * TAU;
+        const delay = clamp(spec.delay + (rng() - 0.5) * 0.025, 0, 0.56);
+        const bend = (rng() - 0.5) * 0.16 * width;
+        const ruffle = spec.ruff * (0.70 + rng() * 0.60);
+
+        petals.push({
+          angle, baseR, length, width,
+          tilt, baseY, cup, recurve,
+          seed, delay, bend, ruffle,
+          openFinal: 1 - ring / (RING_SPECS.length - 1),
+          tone: rng(),
+          palette
+        });
+      }
+    });
+
+    petalInstances = petals;
+    return petals;
+  }
+
+  function setupPetalsGL() {
+    const petals = petalInstances;
+    const n = petals.length;
+
+    const iA = new Float32Array(n * 4);
+    const iB = new Float32Array(n * 4);
+    const iC = new Float32Array(n * 4);
+    const iD = new Float32Array(n * 4);
+    const iBase = new Float32Array(n * 3);
+    const iMid = new Float32Array(n * 3);
+    const iTip = new Float32Array(n * 3);
+    const iRim = new Float32Array(n * 3);
+
+    petals.forEach((p, i) => {
+      iA.set([p.angle, p.baseR, p.length, p.width], i * 4);
+      iB.set([p.tilt, p.baseY, p.cup, p.recurve], i * 4);
+      iC.set([p.seed, p.delay, p.bend, p.ruffle], i * 4);
+      iD.set([p.openFinal, p.tone, p.seed, 0], i * 4);
+      iBase.set(p.palette.base, i * 3);
+      iMid.set(p.palette.mid, i * 3);
+      iTip.set(p.palette.tip, i * 3);
+      iRim.set(p.palette.rim, i * 3);
+    });
+
+    // 网格：u 沿花瓣长度、v 横跨花瓣
+    const U = 28;
+    const V = 20;
+    const grid = [];
+    for (let ui = 0; ui <= U; ui++) {
+      const u = ui / U;
+      for (let vi = 0; vi <= V; vi++) {
+        const v = -1 + 2 * vi / V;
+        grid.push(u, v);
+      }
+    }
+    const indices = [];
+    for (let ui = 0; ui < U; ui++) {
+      for (let vi = 0; vi < V; vi++) {
+        const a = ui * (V + 1) + vi;
+        const b = a + 1;
+        const c = a + (V + 1);
+        const d = c + 1;
+        indices.push(a, b, c, c, b, d);
+      }
+    }
+
+    const petalProgram = createProgram(PETAL_VERT, PETAL_FRAG);
+    petalProgInfo = {
+      program: petalProgram,
+      uViewProj: gl.getUniformLocation(petalProgram, "uViewProj"),
+      uBloom: gl.getUniformLocation(petalProgram, "uBloom"),
+      uTime: gl.getUniformLocation(petalProgram, "uTime"),
+      uCamPos: gl.getUniformLocation(petalProgram, "uCamPos"),
+      uExposure: gl.getUniformLocation(petalProgram, "uExposure"),
+      uPetalTex: gl.getUniformLocation(petalProgram, "uPetalTex"),
+      uAlphaCutoff: gl.getUniformLocation(petalProgram, "uAlphaCutoff"),
+      uLightVP: gl.getUniformLocation(petalProgram, "uLightVP"),
+      uShadowMap: gl.getUniformLocation(petalProgram, "uShadowMap"),
+      uShadowTexel: gl.getUniformLocation(petalProgram, "uShadowTexel")
+    };
+
+    petalVao = gl.createVertexArray();
+    gl.bindVertexArray(petalVao);
+
+    bufferData(new Float32Array(grid));
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    bufferData(new Uint16Array(indices), gl.ELEMENT_ARRAY_BUFFER);
+    petalIndexCount = indices.length;
+
+    const attrs = [
+      [1, iA, 4], [2, iB, 4], [3, iC, 4], [4, iD, 4],
+      [5, iBase, 3], [6, iMid, 3], [7, iTip, 3], [8, iRim, 3]
+    ];
+    for (const [loc, data, size] of attrs) {
+      bufferData(data);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+
+    gl.bindVertexArray(null);
+  }
+
+  /* ----------------------------- 花瓣表面（用于花心星屑的位置） ----------------------------- */
+
+  function petalPointFinal(inst, u, v) {
+    const tilt = inst.tilt;
+    const width = inst.width * (1 + 0.04 * Math.sin(16 * u + inst.seed));
+    const lateral = v * width + inst.bend * Math.sin(Math.PI * u);
+    const cup = inst.cup * v * v;
+    const recurve = inst.recurve * u * u;
+    const ruffle = inst.ruffle * Math.pow(Math.abs(v), 3)
+      * Math.sin(inst.seed + 10 * u + 2.2 * v) * smoothstep(0.15, 1, u);
+
+    const ca = Math.cos(inst.angle), sa = Math.sin(inst.angle);
+    const er = [ca, 0, sa];
+    const et = [-sa, 0, ca];
+    const up = [0, 1, 0];
+    const A = vAdd(vMul(er, Math.cos(tilt)), vMul(up, Math.sin(tilt)));
+    const B = vAdd(vMul(er, -Math.sin(tilt)), vMul(up, Math.cos(tilt)));
+
+    return vAdd(
+      vAdd(vMul(er, inst.baseR), vMul(up, inst.baseY)),
+      vAdd(
+        vMul(A, inst.length * u),
+        vAdd(vMul(et, lateral), vMul(B, cup + recurve + ruffle))
+      )
+    );
+  }
+
+  function petalNormalFinal(inst, u, v) {
+    const e = 0.002;
+    const uu = clamp(u, 0.02, 0.97);
+    const p0 = petalPointFinal(inst, uu, v);
+    const pu = petalPointFinal(inst, clamp(uu + e, 0.001, 0.995), v);
+    const pv = petalPointFinal(inst, uu, clamp(v + e * 4, -1, 1));
+    let n = vNorm(vCross(vSub(pu, p0), vSub(pv, p0)));
+    if (n[1] < 0) n = vMul(n, -1);
+    return n;
+  }
+
+  /* ----------------------------- 茎、叶、萼片等静态网格 ----------------------------- */
+
+  const STEM_P = [
+    [0.02, -0.11, 0.0],
+    [-0.10, -0.53, 0.12],
+    [0.16, -1.12, -0.12],
+    [0.02, -1.78, 0.02]
+  ];
+
+  function stemPoint(t) {
+    const u = 1 - t;
+    return [
+      u * u * u * STEM_P[0][0] + 3 * u * u * t * STEM_P[1][0] + 3 * u * t * t * STEM_P[2][0] + t * t * t * STEM_P[3][0],
+      u * u * u * STEM_P[0][1] + 3 * u * u * t * STEM_P[1][1] + 3 * u * t * t * STEM_P[2][1] + t * t * t * STEM_P[3][1],
+      u * u * u * STEM_P[0][2] + 3 * u * u * t * STEM_P[1][2] + 3 * u * t * t * STEM_P[2][2] + t * t * t * STEM_P[3][2]
+    ];
+  }
+
+  function stemTangent(t) {
+    const u = 1 - t;
+    return vNorm([
+      3 * u * u * (STEM_P[1][0] - STEM_P[0][0]) + 6 * u * t * (STEM_P[2][0] - STEM_P[1][0]) + 3 * t * t * (STEM_P[3][0] - STEM_P[2][0]),
+      3 * u * u * (STEM_P[1][1] - STEM_P[0][1]) + 6 * u * t * (STEM_P[2][1] - STEM_P[1][1]) + 3 * t * t * (STEM_P[3][1] - STEM_P[2][1]),
+      3 * u * u * (STEM_P[1][2] - STEM_P[0][2]) + 6 * u * t * (STEM_P[2][2] - STEM_P[1][2]) + 3 * t * t * (STEM_P[3][2] - STEM_P[2][2])
+    ]);
+  }
+
+  function setupStaticMeshGL() {
+    const pos = [];
+    const col = [];
+    const norm = [];
+    const flex = [];
+
+    function pushVertex(p, c, n, f) {
+      pos.push(p[0], p[1], p[2]);
+      col.push(c[0], c[1], c[2]);
+      norm.push(n[0], n[1], n[2]);
+      flex.push(f);
+    }
+
+    function emitTri(a, b, c) {
+      pushVertex(a.p, a.c, a.n, a.f);
+      pushVertex(b.p, b.c, b.n, b.f);
+      pushVertex(c.p, c.c, c.n, c.f);
+    }
+
+    function emitQuad(v00, v10, v11, v01) {
+      emitTri(v00, v10, v11);
+      emitTri(v00, v11, v01);
+    }
+
+    // 茎：沿三次 Bézier 的细管
+    const stemSegs = 44;
+    const stemSides = 10;
+    const rings = [];
+    for (let i = 0; i <= stemSegs; i++) {
+      const t = i / stemSegs;
+      const center = stemPoint(t);
+      const T = stemTangent(t);
+      const ref = [1, 0, 0];
+      const B = vNorm(vCross(T, ref));
+      const N = vNorm(vCross(B, T));
+      const radius = lerp(0.034, 0.018, t) * (1 + 0.06 * Math.sin(t * 19));
+      const ring = [];
+      for (let j = 0; j < stemSides; j++) {
+        const a = j / stemSides * TAU;
+        const radial = vAdd(vMul(B, Math.cos(a)), vMul(N, Math.sin(a)));
+        const p = vAdd(center, vMul(radial, radius));
+        const light = 0.5 + 0.5 * Math.cos(a - 0.8);
+        const c = vLerp([0.035, 0.16, 0.115], [0.17, 0.39, 0.255], light);
+        ring.push({ p, c, n: vNorm(radial), f: 0 });
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < stemSegs; i++) {
+      for (let j = 0; j < stemSides; j++) {
+        const j2 = (j + 1) % stemSides;
+        emitQuad(rings[i][j], rings[i + 1][j], rings[i + 1][j2], rings[i][j2]);
+      }
+    }
+
+    function addLeaf(leaf) {
+      const base = leaf.base;
+      const xAxis = vNorm(leaf.dir);
+      let n = leaf.normalHint;
+      n = vNorm(vSub(n, vMul(xAxis, vDot(n, xAxis))));
+      const across = vNorm(vCross(xAxis, n));
+      const nu = 20, nv = 10;
+
+      const grid = [];
+      for (let iu = 0; iu <= nu; iu++) {
+        const u = iu / nu;
+        const profile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.9))), 0.78);
+        const width = leaf.halfWidth * profile * (1 + 0.045 * Math.sin(u * 17 + leaf.phase));
+        const row = [];
+        for (let iv = 0; iv <= nv; iv++) {
+          const v = -1 + 2 * iv / nv;
+          const lateral = v * width;
+          const surface = -leaf.droop * leaf.length * u * u
+            + leaf.cup * leaf.halfWidth * v * v;
+          const p = vAdd(
+            base,
+            vAdd(vMul(xAxis, leaf.length * u), vAdd(vMul(across, lateral), vMul(n, surface)))
+          );
+
+          let c = vLerp(leaf.colors[0], leaf.colors[1], smoothstep(0, 0.55, u));
+          c = vLerp(c, leaf.colors[2], smoothstep(0.55, 1, u));
+          const vein = Math.pow(1 - clamp(Math.abs(v), 0, 1), 8) * (0.25 + 0.35 * Math.sin(Math.PI * u));
+          c = vLerp(c, leaf.colors[3], vein * 0.55);
+          c = vLerp(c, leaf.colors[2], smoothstep(0.82, 1, Math.abs(v)) * 0.2);
+          c = vMul(c, 0.88 + 0.14 * (0.5 + 0.5 * Math.sin(u * 11 + leaf.phase)));
+
+          row.push({ p, c, f: Math.pow(u, 1.5) * leaf.flex, n: n });
+        }
+        grid.push(row);
+      }
+
+      // 由参数网格的相邻差分计算平滑法线。
+      for (let iu = 0; iu <= nu; iu++) {
+        for (let iv = 0; iv <= nv; iv++) {
+          const iu0 = Math.max(0, iu - 1), iu1 = Math.min(nu, iu + 1);
+          const iv0 = Math.max(0, iv - 1), iv1 = Math.min(nv, iv + 1);
+          const dU = vSub(grid[iu1][iv].p, grid[iu0][iv].p);
+          const dV = vSub(grid[iu][iv1].p, grid[iu][iv0].p);
+          let nrm = vNorm(vCross(dU, dV));
+          if (vDot(nrm, n) < 0) nrm = vMul(nrm, -1);
+          grid[iu][iv].n = nrm;
+        }
+      }
+
+      for (let iu = 0; iu < nu; iu++) {
+        for (let iv = 0; iv < nv; iv++) {
+          emitQuad(grid[iu][iv], grid[iu + 1][iv], grid[iu + 1][iv + 1], grid[iu][iv + 1]);
+        }
+      }
+    }
+
+    const leafGreen = [
+      [0.035, 0.15, 0.11],
+      [0.10, 0.32, 0.22],
+      [0.33, 0.58, 0.37],
+      [0.62, 0.82, 0.61]
+    ];
+    const leafGreenDark = [
+      [0.025, 0.115, 0.09],
+      [0.075, 0.25, 0.18],
+      [0.25, 0.48, 0.31],
+      [0.55, 0.75, 0.55]
+    ];
+
+    const leftBase = stemPoint(0.50);
+    addLeaf({
+      base: vAdd(leftBase, [-0.005, 0, 0]),
+      dir: [-0.93, 0.14, 0.22],
+      normalHint: [0.20, 0.86, 0.38],
+      length: 0.56, halfWidth: 0.205,
+      droop: 0.15, cup: 0.08, phase: 1.4, flex: 1.0,
+      colors: leafGreen
+    });
+
+    const rightBase = stemPoint(0.68);
+    addLeaf({
+      base: vAdd(rightBase, [0.006, 0, 0]),
+      dir: [0.91, -0.02, 0.28],
+      normalHint: [-0.10, 0.82, 0.55],
+      length: 0.44, halfWidth: 0.17,
+      droop: 0.12, cup: 0.08, phase: 3.1, flex: 0.9,
+      colors: leafGreenDark
+    });
+
+    const backBase = stemPoint(0.56);
+    addLeaf({
+      base: vAdd(backBase, [0, 0, -0.005]),
+      dir: [0.18, 0.10, -0.95],
+      normalHint: [0.05, 0.84, -0.30],
+      length: 0.36, halfWidth: 0.14,
+      droop: 0.12, cup: 0.10, phase: 5.0, flex: 0.8,
+      colors: leafGreenDark
+    });
+
+    // 花萼：五片小的绿色萼片，从花朵底部向外下方伸出
+    const sepalGreen = [
+      [0.025, 0.12, 0.09],
+      [0.075, 0.26, 0.18],
+      [0.23, 0.45, 0.29],
+      [0.48, 0.70, 0.50]
+    ];
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + 0.4;
+      const r = 0.90;
+      addLeaf({
+        base: [Math.cos(a) * 0.035, -0.095, Math.sin(a) * 0.035],
+        dir: [Math.cos(a) * r, -0.36, Math.sin(a) * r],
+        normalHint: [Math.cos(a) * 0.25, 0.9, Math.sin(a) * 0.25],
+        length: 0.30, halfWidth: 0.075,
+        droop: 0.15, cup: 0.06, phase: i * 1.7, flex: 0.15,
+        colors: sepalGreen
+      });
+    }
+
+    // 花心：一颗深酒红色的花苞核心，填住最内层花瓣交汇处的空隙。
+    {
+      const center = [0, 0.035, 0];
+      const radii = [0.105, 0.135, 0.105];
+      const nu = 16, nv = 20;
+      const grid = [];
+      for (let iu = 0; iu <= nu; iu++) {
+        const theta = iu / nu * Math.PI;
+        const st = Math.sin(theta);
+        const ct = Math.cos(theta);
+        const row = [];
+        for (let iv = 0; iv <= nv; iv++) {
+          const phi = iv / nv * TAU;
+          const x = radii[0] * st * Math.cos(phi);
+          const y = radii[1] * ct;
+          const z = radii[2] * st * Math.sin(phi);
+          const p = [center[0] + x, center[1] + y, center[2] + z];
+          const nrm = vNorm([
+            x / (radii[0] * radii[0]),
+            y / (radii[1] * radii[1]),
+            z / (radii[2] * radii[2])
+          ]);
+          const topness = 0.5 + 0.5 * ct;
+          const swirl = 0.5 + 0.5 * Math.sin(phi * 3.0 + theta * 5.0);
+          let c = vLerp([0.10, 0.010, 0.030], [0.38, 0.035, 0.095], Math.pow(topness, 0.7));
+          c = vLerp(c, [0.70, 0.20, 0.24], smoothstep(0.78, 1.0, topness) * 0.5);
+          c = vLerp(c, [0.25, 0.022, 0.065], swirl * 0.35);
+          row.push({ p, c, n: nrm, f: 0.02 });
+        }
+        grid.push(row);
+      }
+      for (let iu = 0; iu < nu; iu++) {
+        for (let iv = 0; iv < nv; iv++) {
+          emitQuad(grid[iu][iv], grid[iu + 1][iv], grid[iu + 1][iv + 1], grid[iu][iv + 1]);
+        }
+      }
+    }
+
+    const positions = new Float32Array(pos);
+    const colors = new Float32Array(col);
+    const normals = new Float32Array(norm);
+    const flexes = new Float32Array(flex);
+    const vertexCount = positions.length / 3;
+
+    meshProgInfo = {
+      program: createProgram(MESH_VERT, MESH_FRAG),
+      uViewProj: null,
+      uTime: null,
+      uCamPos: null,
+      uLightVP: null,
+      uShadowMap: null,
+      uShadowTexel: null
+    };
+    meshProgInfo.uViewProj = gl.getUniformLocation(meshProgInfo.program, "uViewProj");
+    meshProgInfo.uTime = gl.getUniformLocation(meshProgInfo.program, "uTime");
+    meshProgInfo.uCamPos = gl.getUniformLocation(meshProgInfo.program, "uCamPos");
+    meshProgInfo.uLightVP = gl.getUniformLocation(meshProgInfo.program, "uLightVP");
+    meshProgInfo.uShadowMap = gl.getUniformLocation(meshProgInfo.program, "uShadowMap");
+    meshProgInfo.uShadowTexel = gl.getUniformLocation(meshProgInfo.program, "uShadowTexel");
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const interleaved = new Float32Array(vertexCount * 10);
+    for (let i = 0; i < vertexCount; i++) {
+      interleaved[i * 10] = positions[i * 3];
+      interleaved[i * 10 + 1] = positions[i * 3 + 1];
+      interleaved[i * 10 + 2] = positions[i * 3 + 2];
+      interleaved[i * 10 + 3] = colors[i * 3];
+      interleaved[i * 10 + 4] = colors[i * 3 + 1];
+      interleaved[i * 10 + 5] = colors[i * 3 + 2];
+      interleaved[i * 10 + 6] = normals[i * 3];
+      interleaved[i * 10 + 7] = normals[i * 3 + 1];
+      interleaved[i * 10 + 8] = normals[i * 3 + 2];
+      interleaved[i * 10 + 9] = flexes[i];
+    }
+    bufferData(interleaved);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 40, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 40, 36);
+    gl.bindVertexArray(null);
+
+    meshVao = vao;
+    meshVertexCount = vertexCount;
+  }
+
+  let meshVao = null;
+  let meshVertexCount = 0;
+
+  /* ----------------------------- 3D 星屑 ----------------------------- */
+
+  let pointVao = null;
+  let pointCount = 0;
+
+  function setupPointsGL() {
+    const points = [];
+    const rng = mulberry32(0x9A73D2C1);
+
+    function pushPoint(p, c, size, phase, speed, birth) {
+      points.push({
+        p, c, size, phase, speed, birth
+      });
+    }
+
+    // 花瓣亮屑：在最终展开状态的花瓣表面上采样
+    for (let i = 0; i < 380; i++) {
+      const inst = petalInstances[(rng() * petalInstances.length) | 0];
+      const u = 0.20 + rng() * 0.64;
+      const vMax = 0.30 + 0.28 * Math.min(1, u * 1.2);
+      const rim = rng() < 0.55;
+      const v = rim
+        ? (rng() < 0.5 ? -1 : 1) * vMax * (0.72 + rng() * 0.28)
+        : (rng() * 2 - 1) * vMax * 0.9;
+      const p0 = petalPointFinal(inst, u, v);
+      const n = petalNormalFinal(inst, u, v);
+      const p = vAdd(p0, vAdd(vMul(n, 0.017), [0, 0.004, 0]));
+      let col = mixColor(inst.palette.tip, inst.palette.rim, 0.34 + rng() * 0.58);
+      if (rng() < 0.26) col = mixColor(col, [1, 0.94, 0.80], 0.5);
+      col = vMul(col, 0.66 + rng() * 0.46);
+      let size = 0.013 + Math.pow(rng(), 1.8) * 0.032;
+      if (rng() < 0.12) size *= 1.4;
+      pushPoint(
+        p, col, size,
+        rng() * TAU,
+        0.8 + rng() * 2.1,
+        clamp(inst.delay + 0.34 + rng() * 0.22, 0, 1.02)
+      );
+    }
+
+    // 花心的暖色微光
+    for (let i = 0; i < 92; i++) {
+      const a = rng() * TAU;
+      const r = Math.pow(rng(), 0.7) * 0.24;
+      const p = [Math.cos(a) * r, 0.035 + rng() * 0.19, Math.sin(a) * r];
+      const col = vMul(mixColor([1.0, 0.76, 0.64], [1.0, 0.91, 0.82], rng()), 0.66 + rng() * 0.34);
+      pushPoint(p, col, 0.012 + Math.pow(rng(), 2) * 0.026, rng() * TAU, 0.6 + rng() * 1.7, 0.58 + rng() * 0.2);
+    }
+
+    // 花朵周围的星尘
+    for (let i = 0; i < 340; i++) {
+      const a = rng() * TAU;
+      const r = 0.60 + Math.pow(rng(), 0.72) * 1.55;
+      const y = -0.55 + rng() * 1.68;
+      const p = [Math.cos(a) * r, y, Math.sin(a) * r];
+      const pick = rng();
+      let col;
+      if (pick < 0.42) col = [0.95, 0.28, 0.48];
+      else if (pick < 0.76) col = [1.0, 0.77, 0.62];
+      else col = [1.0, 0.69, 0.78];
+      col = vMul(col, 0.34 + rng() * 0.56);
+      pushPoint(p, col, 0.008 + Math.pow(rng(), 1.8) * 0.024, rng() * TAU, 0.35 + rng() * 1.5, 0.0);
+    }
+
+    // 茎附近的萤火
+    for (let i = 0; i < 96; i++) {
+      const a = rng() * TAU;
+      const r = 0.05 + Math.pow(rng(), 0.8) * 0.68;
+      const p = [Math.cos(a) * r, -1.72 + rng() * 1.45, Math.sin(a) * r];
+      const col = vMul(rng() < 0.45 ? [0.84, 0.88, 0.45] : [0.95, 0.44, 0.55], 0.34 + rng() * 0.52);
+      pushPoint(p, col, 0.007 + rng() * 0.016, rng() * TAU, 0.25 + rng() * 0.9, 0.0);
+    }
+
+    // 远处的柔焦光斑
+    for (let i = 0; i < 24; i++) {
+      const a = rng() * TAU;
+      const r = 2.3 + rng() * 2.6;
+      const p = [Math.cos(a) * r, -1.0 + rng() * 2.6, Math.sin(a) * r - 0.8];
+      const col = vMul([0.72, 0.14, 0.32], 0.055 + rng() * 0.085);
+      pushPoint(p, col, 0.16 + rng() * 0.19, rng() * TAU, 0.15 + rng() * 0.4, 0.0);
+    }
+
+    const n = points.length;
+    const pos = new Float32Array(n * 3);
+    const color = new Float32Array(n * 3);
+    const size = new Float32Array(n);
+    const phase = new Float32Array(n);
+    const speed = new Float32Array(n);
+    const birth = new Float32Array(n);
+    points.forEach((pt, i) => {
+      pos.set(pt.p, i * 3);
+      color.set(pt.c, i * 3);
+      size[i] = pt.size;
+      phase[i] = pt.phase;
+      speed[i] = pt.speed;
+      birth[i] = pt.birth;
+    });
+
+    pointProgInfo = {
+      program: createProgram(POINT_VERT, POINT_FRAG),
+      uViewProj: null,
+      uTime: null,
+      uPointScale: null,
+      uBloom: null
+    };
+    pointProgInfo.uViewProj = gl.getUniformLocation(pointProgInfo.program, "uViewProj");
+    pointProgInfo.uTime = gl.getUniformLocation(pointProgInfo.program, "uTime");
+    pointProgInfo.uPointScale = gl.getUniformLocation(pointProgInfo.program, "uPointScale");
+    pointProgInfo.uBloom = gl.getUniformLocation(pointProgInfo.program, "uBloom");
+
+    pointVao = gl.createVertexArray();
+    gl.bindVertexArray(pointVao);
+
+    bufferData(pos);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+    bufferData(color);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+    bufferData(size);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+
+    bufferData(phase);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+
+    bufferData(speed);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
+
+    bufferData(birth);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, 0);
+
+    gl.bindVertexArray(null);
+    pointCount = n;
+  }
+
+  /* ----------------------------- 阴影贴图 ----------------------------- */
+
+  function setupShadowGL() {
+    const shadowTarget = [0, -0.55, 0];
+    const lightEye = vAdd(shadowTarget, vMul(LIGHT_DIR, 6.0));
+    const lightView = mat4LookAt(lightEye, shadowTarget, [0, 1, 0]);
+    const lightProj = mat4Ortho(-2.35, 2.35, -2.35, 2.35, 0.1, 12.0);
+    lightViewProj = mat4Multiply(lightProj, lightView);
+
+    shadowTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
+    gl.texImage2D(
+      gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24,
+      SHADOW_SIZE, SHADOW_SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    shadowFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTexture, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      throw new Error("阴影帧缓冲不完整：" + status);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    petalDepthProgInfo = {
+      program: createProgram(PETAL_VERT, PETAL_DEPTH_FRAG),
+      uViewProj: null,
+      uLightVP: null,
+      uBloom: null,
+      uTime: null,
+      uPetalTex: null
+    };
+    const pd = petalDepthProgInfo;
+    pd.uViewProj = gl.getUniformLocation(pd.program, "uViewProj");
+    pd.uLightVP = gl.getUniformLocation(pd.program, "uLightVP");
+    pd.uBloom = gl.getUniformLocation(pd.program, "uBloom");
+    pd.uTime = gl.getUniformLocation(pd.program, "uTime");
+    pd.uPetalTex = gl.getUniformLocation(pd.program, "uPetalTex");
+
+    meshDepthProgInfo = {
+      program: createProgram(MESH_VERT, MESH_DEPTH_FRAG),
+      uViewProj: null,
+      uLightVP: null,
+      uTime: null
+    };
+    const md = meshDepthProgInfo;
+    md.uViewProj = gl.getUniformLocation(md.program, "uViewProj");
+    md.uLightVP = gl.getUniformLocation(md.program, "uLightVP");
+    md.uTime = gl.getUniformLocation(md.program, "uTime");
+  }
+
+  function renderShadowMap(bloom) {
+    // 先把上一帧绑定过的阴影纹理从纹理单元上解绑，避免反馈回路。
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    gl.colorMask(false, false, false, false);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.5, 2.0);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    if (!debugHideMesh) {
+      gl.useProgram(meshDepthProgInfo.program);
+      gl.uniformMatrix4fv(meshDepthProgInfo.uViewProj, false, lightViewProj);
+      gl.uniformMatrix4fv(meshDepthProgInfo.uLightVP, false, lightViewProj);
+      gl.uniform1f(meshDepthProgInfo.uTime, animTime);
+      gl.bindVertexArray(meshVao);
+      gl.drawArrays(gl.TRIANGLES, 0, meshVertexCount);
+    }
+
+    gl.useProgram(petalDepthProgInfo.program);
+    gl.uniformMatrix4fv(petalDepthProgInfo.uViewProj, false, lightViewProj);
+    gl.uniformMatrix4fv(petalDepthProgInfo.uLightVP, false, lightViewProj);
+    gl.uniform1f(petalDepthProgInfo.uBloom, bloom);
+    gl.uniform1f(petalDepthProgInfo.uTime, animTime);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, petalMaskTexture);
+    gl.uniform1i(petalDepthProgInfo.uPetalTex, 0);
+    const count = debugPetalLimit >= 0
+      ? Math.min(debugPetalLimit, petalInstances.length)
+      : petalInstances.length;
+    gl.bindVertexArray(petalVao);
+    gl.drawElementsInstanced(
+      gl.TRIANGLES, petalIndexCount, gl.UNSIGNED_SHORT, 0, count
+    );
+
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readBuffer(gl.BACK);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+
+  /* ----------------------------- 相机与尺寸 ----------------------------- */
+
+  function updateCamera() {
+    const aspect = W / H;
+    const baseDistance = Math.max(
+      FIT_HEIGHT / (2 * TAN_HALF_FOV),
+      FIT_WIDTH / (2 * TAN_HALF_FOV * aspect)
+    );
+    const dist = baseDistance * view.zoom;
+    const ce = Math.cos(view.elevation);
+    const se = Math.sin(view.elevation);
+    camera.position = [
+      TARGET[0] + dist * ce * Math.sin(view.azimuth),
+      TARGET[1] + dist * se,
+      TARGET[2] + dist * ce * Math.cos(view.azimuth)
+    ];
+    const viewMat = mat4LookAt(camera.position, TARGET, [0, 1, 0]);
+    const projMat = mat4Perspective(FOV_RAD, aspect, 0.1, 100);
+    camera.viewProj = mat4Multiply(projMat, viewMat);
+  }
+
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 1.8);
+    compact = W < 760;
+
+    glCanvas.width = Math.round(W * DPR);
+    glCanvas.height = Math.round(H * DPR);
+    glCanvas.style.width = W + "px";
+    glCanvas.style.height = H + "px";
+    overlay.width = glCanvas.width;
+    overlay.height = glCanvas.height;
+    overlay.style.width = W + "px";
+    overlay.style.height = H + "px";
+
+    bgCx = W * 0.5;
+    bgCy = H * (compact ? 0.45 : 0.42);
+    bgR = Math.max(74, Math.min(
+      W * (compact ? 0.355 : 0.255),
+      H * (compact ? 0.22 : 0.285)
+    ));
+    ambientTarget = Math.round(clamp((W * H) / 150000, 5, 11));
+
+    gl.bindVertexArray(null);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+
+    buildBackground();
+    buildFloatSprites();
+    rebuildFloaters();
+    updateCamera();
+
+    lastTime = performance.now();
+    needsRender = true;
+  }
+
+  /* ----------------------------- 渲染 ----------------------------- */
+
+  function renderGL() {
+    const bloom = clamp((animTime - bloomStart) / BLOOM_DURATION, 0, 1);
+
+    renderShadowMap(bloom);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.clearColor(0.02, 0.015, 0.04, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // 背景（预先渲染好的星云与爱心光边）
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(bgProgInfo.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, bgTexture);
+    gl.uniform1i(bgProgInfo.uTex, 0);
+    gl.bindVertexArray(bgQuadVao);
+    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+
+    // 把阴影深度图放到一号纹理单元，供花瓣和叶片采样。
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
+    gl.activeTexture(gl.TEXTURE0);
+
+    // 茎、叶、萼片
+    if (!debugHideMesh) {
+      gl.useProgram(meshProgInfo.program);
+      gl.uniformMatrix4fv(meshProgInfo.uViewProj, false, camera.viewProj);
+      gl.uniformMatrix4fv(meshProgInfo.uLightVP, false, lightViewProj);
+      gl.uniform1f(meshProgInfo.uTime, animTime);
+      gl.uniform3fv(meshProgInfo.uCamPos, camera.position);
+      gl.uniform1i(meshProgInfo.uShadowMap, 1);
+      gl.uniform2f(meshProgInfo.uShadowTexel, 1 / SHADOW_SIZE, 1 / SHADOW_SIZE);
+      gl.bindVertexArray(meshVao);
+      gl.drawArrays(gl.TRIANGLES, 0, meshVertexCount);
+    }
+
+    // 花瓣
+    gl.useProgram(petalProgInfo.program);
+    gl.uniformMatrix4fv(petalProgInfo.uViewProj, false, camera.viewProj);
+    gl.uniformMatrix4fv(petalProgInfo.uLightVP, false, lightViewProj);
+    gl.uniform1f(petalProgInfo.uBloom, bloom);
+    gl.uniform1f(petalProgInfo.uTime, animTime);
+    gl.uniform3fv(petalProgInfo.uCamPos, camera.position);
+    gl.uniform1f(petalProgInfo.uExposure, 0.97);
+    gl.uniform1i(petalProgInfo.uShadowMap, 1);
+    gl.uniform2f(petalProgInfo.uShadowTexel, 1 / SHADOW_SIZE, 1 / SHADOW_SIZE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, petalMaskTexture);
+    gl.uniform1i(petalProgInfo.uPetalTex, 0);
+    gl.uniform1f(petalProgInfo.uAlphaCutoff, msaaEnabled ? 0.02 : 0.45);
+    if (msaaEnabled) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.bindVertexArray(petalVao);
+    const count = debugPetalLimit >= 0
+      ? Math.min(debugPetalLimit, petalInstances.length)
+      : petalInstances.length;
+    gl.drawElementsInstanced(
+      gl.TRIANGLES, petalIndexCount, gl.UNSIGNED_SHORT, 0, count
+    );
+    if (msaaEnabled) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+
+    // 加法混合的星屑和光斑
+    if (!debugHidePoints) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.depthMask(false);
+      gl.useProgram(pointProgInfo.program);
+      gl.uniformMatrix4fv(pointProgInfo.uViewProj, false, camera.viewProj);
+      gl.uniform1f(pointProgInfo.uTime, animTime);
+      gl.uniform1f(pointProgInfo.uPointScale, glCanvas.height / (2 * TAN_HALF_FOV));
+      gl.uniform1f(pointProgInfo.uBloom, bloom);
+      gl.bindVertexArray(pointVao);
+      gl.drawArrays(gl.POINTS, 0, pointCount);
+    }
+
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+
+  /* ----------------------------- 交互与 UI ----------------------------- */
+
+  function setPaused(next) {
+    paused = next;
+    const btn = document.getElementById("pauseBtn");
+    btn.textContent = paused ? "继续" : "暂停";
+    btn.setAttribute("aria-pressed", paused ? "true" : "false");
+    if (!paused) lastTime = performance.now();
+    needsRender = true;
+  }
+
+  function setAutoRotate(next) {
+    autoRotate = next;
+    const btn = document.getElementById("autoBtn");
+    btn.setAttribute("aria-pressed", autoRotate ? "true" : "false");
+    needsRender = true;
+  }
+
+  function restartBloom() {
+    bloomStart = animTime;
+    if (paused) setPaused(false);
+    floaters = floaters.filter(f => f.ambient);
+    ambientAcc = 0;
+    needsRender = true;
+  }
+
+  function savePng() {
+    // 用 preserveDrawingBuffer 的画面 + 2D 飘落花瓣一起导出
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = glCanvas.width;
+    exportCanvas.height = glCanvas.height;
+    const ex = exportCanvas.getContext("2d");
+    ex.drawImage(glCanvas, 0, 0);
+    ex.drawImage(overlay, 0, 0);
+    exportCanvas.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      a.href = url;
+      a.download = `3D粒子玫瑰-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }, "image/png");
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (_) {
+      // 浏览器可能拒绝全屏请求，保持当前窗口浏览即可。
+    }
+  }
+
+  /* ----------------------------- 事件 ----------------------------- */
+
+  const replayBtn = document.getElementById("replayBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const autoBtn = document.getElementById("autoBtn");
+  const saveBtn = document.getElementById("saveBtn");
+  const fullBtn = document.getElementById("fullBtn");
+
+  replayBtn.addEventListener("click", restartBloom);
+  pauseBtn.addEventListener("click", () => setPaused(!paused));
+  autoBtn.addEventListener("click", () => setAutoRotate(!autoRotate));
+  saveBtn.addEventListener("click", savePng);
+  fullBtn.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => {
+    fullBtn.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
+  });
+
+  function pointerDistance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function endPointer(e, cancelled) {
+    if (!activePointers.has(e.pointerId)) return;
+    const info = activePointers.get(e.pointerId);
+    const wasDrag = drag && drag.id === e.pointerId;
+    activePointers.delete(e.pointerId);
+
+    if (pointerMode === "pinch") {
+      if (activePointers.size < 2) {
+        pinch = null;
+        if (activePointers.size === 1) {
+          const [id, pos] = activePointers.entries().next().value;
+          pointerMode = "drag";
+          drag = {
+            id, lastX: pos.x, lastY: pos.y,
+            startX: pos.x, startY: pos.y,
+            moved: true, startTime: performance.now()
+          };
+        } else {
+          pointerMode = null;
+          drag = null;
+        }
+      }
+    } else if (pointerMode === "drag") {
+      if (wasDrag && activePointers.size === 0) {
+        if (!cancelled && !drag.moved && performance.now() - drag.startTime < 550) {
+          spawnBurst(info.x, info.y, 15);
+          needsRender = true;
+        }
+        drag = null;
+        pointerMode = null;
+      }
+    }
+
+    if (activePointers.size === 0) {
+      dragging = false;
+      pointerMode = null;
+      drag = null;
+      pinch = null;
+      document.body.classList.remove("dragging");
+    }
+  }
+
+  overlay.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      pointerMode = "drag";
+      pinch = null;
+      drag = {
+        id: e.pointerId,
+        lastX: e.clientX, lastY: e.clientY,
+        startX: e.clientX, startY: e.clientY,
+        moved: false,
+        startTime: performance.now()
+      };
+    } else if (activePointers.size === 2) {
+      pointerMode = "pinch";
+      drag = null;
+      const pts = [...activePointers.values()];
+      pinch = { d0: pointerDistance(pts[0], pts[1]), zoom0: view.zoom };
+    }
+
+    dragging = true;
+    document.body.classList.add("dragging");
+  });
+
+  overlay.addEventListener("pointermove", e => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointerMode === "pinch" && activePointers.size >= 2) {
+      const pts = [...activePointers.values()];
+      const d = Math.max(pointerDistance(pts[0], pts[1]), 2);
+      view.zoom = clamp(pinch.zoom0 * pinch.d0 / d, ZOOM_MIN, ZOOM_MAX);
+      needsRender = true;
+      return;
+    }
+
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.lastX;
+    const dy = e.clientY - drag.lastY;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      view.azimuth -= dx * 0.0052;
+      view.elevation = clamp(view.elevation + dy * 0.0042, -0.12, 1.05);
+      needsRender = true;
+    }
+  });
+
+  overlay.addEventListener("pointerup", e => endPointer(e, false));
+  overlay.addEventListener("pointercancel", e => endPointer(e, true));
+  overlay.addEventListener("lostpointercapture", e => {
+    if (activePointers.has(e.pointerId)) endPointer(e, true);
+  });
+
+  overlay.addEventListener("wheel", e => {
+    e.preventDefault();
+    const delta = clamp(e.deltaY, -160, 160);
+    view.zoom = clamp(view.zoom * Math.exp(delta * 0.00105), ZOOM_MIN, ZOOM_MAX);
+    needsRender = true;
+  }, { passive: false });
+
+  window.addEventListener("keydown", e => {
+    if (e.repeat) return;
+    const target = e.target;
+    if (target && target.closest && target.closest("button")) return;
+
+    if (e.code === "Space") {
+      e.preventDefault();
+      setPaused(!paused);
+    } else if (e.key === "r" || e.key === "R") {
+      restartBloom();
+    } else if (e.key === "a" || e.key === "A") {
+      setAutoRotate(!autoRotate);
+    } else if (e.key === "s" || e.key === "S") {
+      savePng();
+    } else if (e.key === "f" || e.key === "F") {
+      toggleFullscreen();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      view.azimuth += (e.key === "ArrowLeft" ? -0.09 : 0.09);
+      needsRender = true;
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      view.elevation = clamp(view.elevation + (e.key === "ArrowDown" ? 0.06 : -0.06), -0.12, 1.05);
+      needsRender = true;
+    }
+  });
+
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 120);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    lastTime = performance.now();
+  });
+
+  /* ----------------------------- 主循环 ----------------------------- */
+
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+
+    if (!paused) {
+      animTime += dt;
+      if (autoRotate && !dragging) {
+        view.azimuth = (view.azimuth + dt * 0.11) % TAU;
+      }
+      updateFloaters(dt);
+      needsRender = true;
+    }
+
+    if (needsRender) {
+      updateCamera();
+      renderGL();
+      drawFloaters();
+      needsRender = false;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ----------------------------- 启动 ----------------------------- */
+
+  try {
+    msaaEnabled = (gl.getParameter(gl.SAMPLES) || 0) > 0;
+    buildPetalMaskTexture();
+    setupBackgroundGL();
+    buildPetalInstances();
+    setupPetalsGL();
+    setupStaticMeshGL();
+    setupPointsGL();
+    setupShadowGL();
+    resize();
+    document.getElementById("webglError").hidden = true;
+    requestAnimationFrame(frame);
+  } catch (err) {
+    console.error(err);
+    errorPanel.hidden = false;
+    errorDetail.textContent = String(err && err.message || err);
+  }
+
+  // 便于核对画面角度的小调试入口；正常浏览不会用到。
+  if (location.hash === "#debug") {
+    window.__rose3d = {
+      setView(az, el, zoom) {
+        view.azimuth = az;
+        view.elevation = clamp(el, -0.12, 1.05);
+        if (zoom) view.zoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+        needsRender = true;
+      },
+      setBloom(value) {
+        bloomStart = animTime - clamp(value, 0, 1) * BLOOM_DURATION;
+        needsRender = true;
+      },
+      setAutoRotate(value) {
+        setAutoRotate(!!value);
+      },
+      setPaused(value) {
+        setPaused(!!value);
+      },
+      setPetalLimit(value) {
+        debugPetalLimit = value == null ? -1 : value;
+        needsRender = true;
+      },
+      hidePoints(value) {
+        debugHidePoints = !!value;
+        needsRender = true;
+      },
+      hideMesh(value) {
+        debugHideMesh = !!value;
+        needsRender = true;
+      },
+      state() {
+        return {
+          azimuth: view.azimuth, elevation: view.elevation, zoom: view.zoom,
+          autoRotate, paused, bloom: clamp((animTime - bloomStart) / BLOOM_DURATION, 0, 1),
+          petalCount: petalInstances.length, pointCount, msaaEnabled
+        };
+      }
+    };
+  }
+})();
+</script>
+</body>
+</html>
